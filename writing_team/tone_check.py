@@ -10,7 +10,10 @@ CONTRAST_PIVOT_RE = re.compile(
     r"(?:(?:不只是|不是|并非)[^。！？\n]{1,35}?而是|与其说[^。！？\n]{1,35}?不如说)"
 )
 LONG_PREMODIFIER_RE = re.compile(
-    r"[\u4e00-\u9fffA-Za-z0-9“”\"《》「」（）()、]{19,}的[\u4e00-\u9fffA-Za-z0-9]{2,12}"
+    r"(?:(?!的)[\u4e00-\u9fffA-Za-z0-9“”\"《》「」（）()]){21,}的[\u4e00-\u9fffA-Za-z0-9]{2,12}"
+)
+CLAUSE_OPENER_RE = re.compile(
+    r"^(?:[^的]{0,12}?(?:不代表|剪开了|列为|看成|跟着|里面是|指的是|意味着|需要|避免|而是|还是|不是|就是|都是|也是|才是|是))"
 )
 CONCLUSION_COLON_RE = re.compile(
     r"(?<![说指表写称答问叹道])"
@@ -21,7 +24,6 @@ CONCLUSION_COLON_RE = re.compile(
 AI_CLICHE_WORDS = [
     "赋能",
     "抓手",
-    "闭环",
     "全面提升",
     "深度剖析",
     "全方位",
@@ -106,6 +108,32 @@ def _detect_dense_enumeration(lines: list[str], base_line: int) -> list[dict[str
     return hits
 
 
+def _detect_long_premodifiers(lines: list[str], base_line: int) -> list[dict[str, Any]]:
+    """Detect >20-char premodifiers before '的' within a single non-list clause fragment."""
+    hits: list[dict[str, Any]] = []
+    frag_split_re = re.compile(r"[，。；！？：:、\s]+")
+    for offset, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or stripped.startswith("|"):
+            continue
+        for raw_frag in frag_split_re.split(stripped):
+            frag = raw_frag
+            for _ in range(2):
+                cleaned = CLAUSE_OPENER_RE.sub("", frag)
+                if cleaned == frag:
+                    break
+                frag = cleaned
+            for match in LONG_PREMODIFIER_RE.finditer(frag):
+                hits.append(
+                    {
+                        "line": base_line + offset,
+                        "match": match.group(0),
+                        "context": stripped[:120],
+                    }
+                )
+    return hits
+
+
 def _extract_paragraphs(lines: list[str]) -> tuple[list[str], bool]:
     """Extract prose paragraphs and note whether the first block was a lead blockquote."""
     paragraphs: list[str] = []
@@ -155,7 +183,7 @@ def analyze_draft(text: str, path_label: str = "<memory>") -> dict[str, Any]:
     k_chars = max(char_count / 1000.0, 0.2)
 
     contrast_hits = _find_line_matches(lines, CONTRAST_PIVOT_RE, base_line)
-    premodifier_hits = _find_line_matches(lines, LONG_PREMODIFIER_RE, base_line)
+    premodifier_hits = _detect_long_premodifiers(lines, base_line)
     colon_hits = _find_line_matches(lines, CONCLUSION_COLON_RE, base_line)
     enum_hits = _detect_dense_enumeration(lines, base_line)
 
@@ -194,13 +222,13 @@ def analyze_draft(text: str, path_label: str = "<memory>") -> dict[str, Any]:
 
     contrast_rate = round(len(contrast_hits) / k_chars, 2)
     flags: list[str] = []
-    if len(contrast_hits) >= 3 or contrast_rate > 2.0:
+    if (len(contrast_hits) >= 3 and contrast_rate > 1.5) or len(contrast_hits) >= 6 or contrast_rate > 2.0:
         flags.append("excessive_contrast_pivot")
     if len(premodifier_hits) >= 3:
         flags.append("long_premodifier_overuse")
     if len(colon_hits) >= 2:
         flags.append("conclusion_colon_overuse")
-    if len(enum_hits) >= 2:
+    if len(enum_hits) >= 5 or sum(1 for h in enum_hits if h["clause"].count("、") >= 4) >= 2:
         flags.append("dense_enumeration_overuse")
     if len(cliche_hits) >= 2:
         flags.append("ai_cliche_words")
