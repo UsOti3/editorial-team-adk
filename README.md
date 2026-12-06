@@ -1,5 +1,14 @@
 # 5-Agent Editorial Team (Google ADK 2.x + Gemini 4 Neon)
 
+> **English Overview**
+>
+> A 5-agent deep-research and anti-AI-slop long-form writing pipeline built on **Google ADK 2.x Graph Workflow** (`Workflow`, `JoinNode`, `FunctionNode`, `RequestInput`).
+> - **Topology**: `Lead` (10-to-3 conflict funnel + HITL gate) → parallel `Scout` (primary sources) ∥ `Falsifier` (counter-cases with `RED_CARD` veto) → `JoinNode` → `Writer` (full-context draft) → `Checker` (deterministic `check_draft_tone()` + dual-axis ≥ 8/10 gate, max 2 rework rounds).
+> - **Deterministic Verification**: Local rule-based tone & disclaimer-bloat checker (`writing_team/tone_check.py`) plus structured JSONL run telemetry (`runs/run-log.jsonl`) for weekly prompt calibration.
+> - **Quick Start (no API key required)**: `python run.py --inspect-graph` · `python run.py --check-draft path/to/draft.md` · `python -m unittest discover -s tests -v`
+>
+> *(Full documentation in Chinese below.)*
+
 一个基于 **Google ADK 2.x Graph Workflow**（`Workflow` / `JoinNode` / `FunctionNode` / `RequestInput`）搭建的 5 人深度研究与去 AI 味长文写作团队，默认模型为 `gemini-4-neon`。
 
 ## 它解决什么问题
